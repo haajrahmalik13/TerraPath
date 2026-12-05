@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { advanceFloodValidation, newFloodValidationState } from './floodValidation'
+
+describe('flood proxy validation state machine', () => {
+  it('requires persistence, filters obstructions, and applies reopening hysteresis', () => {
+    let state = newFloodValidationState(160)
+    state = advanceFloodValidation(state, { at: 0, distanceMm: 108 })
+    state = advanceFloodValidation(state, { at: 1000, distanceMm: 109 })
+    state = advanceFloodValidation(state, { at: 2000, distanceMm: 40 })
+    expect(state.phase).toBe('Transient obstruction')
+    state = newFloodValidationState(160)
+    state = advanceFloodValidation(state, { at: 0, distanceMm: 108 })
+    state = advanceFloodValidation(state, { at: 1000, distanceMm: 109 })
+    state = advanceFloodValidation(state, { at: 2000, distanceMm: 108 })
+    state = advanceFloodValidation(state, { at: 7000, distanceMm: 109 })
+    expect(state.closed).toBe(true)
+    state = advanceFloodValidation(state, { at: 8000, distanceMm: 121 })
+    state = advanceFloodValidation(state, { at: 9000, distanceMm: 121 })
+    state = advanceFloodValidation(state, { at: 10000, distanceMm: 121 })
+    state = advanceFloodValidation(state, { at: 11000, distanceMm: 121 })
+    state = advanceFloodValidation(state, { at: 12000, distanceMm: 121 })
+    state = advanceFloodValidation(state, { at: 13000, distanceMm: 121 })
+    expect(state.closed).toBe(false)
+  })
+  it('reports uncalibrated and stale states without inventing a depth', () => {
+    let state = newFloodValidationState()
+    state = advanceFloodValidation(state, { at: 0, distanceMm: 100 })
+    expect(state.phase).toBe('Uncalibrated')
+    state = newFloodValidationState(160)
+    state = advanceFloodValidation(state, { at: 0, distanceMm: null })
+    state = advanceFloodValidation(state, { at: 4000, distanceMm: null })
+    expect(state.phase).toBe('Stale or unavailable')
+    expect(state.targetRiseMm).toBeNull()
+  })
+})
